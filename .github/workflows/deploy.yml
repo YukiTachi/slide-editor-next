@@ -11,6 +11,7 @@ jobs:
     env:
       NEXT_PUBLIC_LAMBDA_API_URL: ${{ secrets.NEXT_PUBLIC_LAMBDA_API_URL }}
       NEXT_PUBLIC_API_KEY: ${{ secrets.NEXT_PUBLIC_API_KEY }}
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
 
     steps:
       - name: Checkout repository

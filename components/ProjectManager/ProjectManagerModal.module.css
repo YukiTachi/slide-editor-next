@@ -225,3 +225,109 @@
 }
 
 
+
+/* --- タブ（Google Drive 連携） --- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.tab {
+  padding: 8px 14px;
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-button);
+}
+
+.tabActive {
+  color: var(--accent-color);
+  border-color: var(--border-color);
+  background: var(--bg-primary);
+  margin-bottom: -1px;
+}
+
+.cloudSection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cloudHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cloudUser {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.cloudActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cloudNotice {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  padding: 12px 14px;
+  border: 1px dashed var(--border-color-strong);
+  border-radius: 8px;
+}
+
+.cloudNotice code {
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-button);
+}
+
+/* タブ直下のクラウドエラー（両タブ共通） */
+.cloudErrorBar {
+  font-size: 13px;
+  color: var(--error-color);
+  margin: 12px 20px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--error-color);
+  border-radius: 6px;
+  background: rgba(231, 76, 60, 0.08);
+  white-space: pre-line;
+}
+
+.cloudFootnote {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.linkBadge {
+  color: var(--accent-color);
+}
+
+.warnBadge {
+  color: var(--error-color);
+  font-weight: 600;
+}
+
+.projectActions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
