@@ -63,12 +63,11 @@ export default function EquationInserterModal({
       clearTimeout(previewTimeoutRef.current)
     }
 
-    // デバウンス処理（300ms）
-    previewTimeoutRef.current = setTimeout(() => {
-      if (typeof window === 'undefined' || !(window as any).katex) {
-        return
-      }
+    // 古い入力に対する描画結果を、後から届いても反映しないためのフラグ
+    let cancelled = false
 
+    // デバウンス処理（300ms）
+    previewTimeoutRef.current = setTimeout(async () => {
       const trimmedLatex = latex.trim()
       if (!trimmedLatex) {
         setPreviewHtml('')
@@ -85,8 +84,11 @@ export default function EquationInserterModal({
       }
 
       try {
-        // KaTeXでレンダリング
-        const katex = (window as any).katex
+        // KaTeX本体はスライドプレビューのiframe内にしか読み込まれないため、
+        // アプリ画面側ではモーダルを開いたときに必要になってから読み込む（2回目以降はキャッシュされる）
+        const { default: katex } = await import('katex')
+        if (cancelled) return
+
         const rendered = katex.renderToString(trimmedLatex, {
           displayMode: displayType === 'block',
           throwOnError: false,
@@ -95,6 +97,7 @@ export default function EquationInserterModal({
         setPreviewHtml(rendered)
         setError(null)
       } catch (err) {
+        if (cancelled) return
         const errorMessage = err instanceof Error ? formatKaTeXError(err) : 'レンダリングエラーが発生しました'
         setError(errorMessage)
         setPreviewHtml('')
@@ -102,6 +105,7 @@ export default function EquationInserterModal({
     }, 300)
 
     return () => {
+      cancelled = true
       if (previewTimeoutRef.current) {
         clearTimeout(previewTimeoutRef.current)
       }
