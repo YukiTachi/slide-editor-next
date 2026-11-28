@@ -112,6 +112,12 @@
   transform: translateX(5px);
 }
 
+/* <a> に .menuBtn を当てたとき（プライバシーポリシー等のリンク）の下線と幅を button と揃える */
+a.menuBtn {
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
 .menuBtn:active {
   transform: translateX(2px);
 }

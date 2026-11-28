@@ -588,8 +588,8 @@ export function useCloudStorage(): {
 
 - [x] **開発用** Google Cloud プロジェクトを作成し、Google Drive API を有効化。OAuth 同意画面（外部、公開ステータス「テスト」、スコープ `.../auth/drive.file`、テストユーザーに自分のアカウント）（2026-11-23 完了: プロジェクト `slide-editor-dev`。同意画面はテスト公開）
 - [x] 開発用 OAuth クライアント ID（ウェブアプリケーション）を作成し、承認済みの JavaScript 生成元に `http://localhost:3000`・`http://localhost:8280` を登録 → `.env.local` の `NEXT_PUBLIC_GOOGLE_CLIENT_ID` に設定。dev サーバーは変更後に再起動（`docker compose restart`）（2026-11-23 完了: `.env.local` に設定。Next dev は `.env.local` の変更を自動で再読み込みするため再起動は不要だった）
-- [ ] **本番用** Google Cloud プロジェクトを別に作成し、Google Drive API を有効化。OAuth 同意画面（外部、スコープ `drive.file`）を作成し公開ステータスを「本番」にする
-- [ ] 本番用 OAuth クライアント ID（ウェブアプリケーション）を作成し、承認済みの JavaScript 生成元に本番 `https://<ドメイン>` だけを登録 → GitHub Secrets の `NEXT_PUBLIC_GOOGLE_CLIENT_ID` に設定（PR マージ前までに）
+- [x] **本番用** Google Cloud プロジェクトを別に作成し、Google Drive API を有効化。OAuth 同意画面（外部、スコープ `drive.file`）を作成し公開ステータスを「本番」にする（2026-11-25 完了: プロジェクト `slide-editor-prod`、アプリ名は開発用と同じ「スライドエディタ」。「本番」への公開にはブランディングのホームページ・プライバシーポリシー・利用規約の URL が必須のため、`/privacy/` `/terms/` ページを追加して登録）
+- [x] 本番用 OAuth クライアント ID（ウェブアプリケーション）を作成し、承認済みの JavaScript 生成元に本番 `https://<ドメイン>` だけを登録 → GitHub Secrets の `NEXT_PUBLIC_GOOGLE_CLIENT_ID` に設定（PR マージ前までに）（2026-11-28 完了: 同意画面を「本番」に公開、生成元は `https://s-editor.donut-service.com` のみ、GitHub Secrets に登録済み）
 
 ### Phase 1: 実装
 
@@ -682,7 +682,7 @@ Node（純粋関数。`lib/cloudStorage/*.ts` と `lib/projectStorage.ts` / `lib
 ### Phase 3: ドキュメント・タスク整理
 
 - [x] `README.md` に「☁️ Google Drive 連携」（できること、`drive.file` の範囲、外部接続はタブを開いたときだけ、同時編集の残存リスクと Drive の「版を管理」での復元、設定手順へのリンク。Drive 上のファイルは**エディタで開くためのソース**で、ブラウザで直接開いてもスタイルが当たらないこと、同期されるのは本文と画像でスライドサイズ・デザインテンプレート等の設定は端末ごとであることを明記）
-- [ ] `docs/GOOGLE_DRIVE_SETUP.md` を Phase 0 の実際の画面に合わせて確定（開発用・本番用の 2 プロジェクト構成、それぞれの同意画面・生成元・ID の置き場所）
+- [x] `docs/GOOGLE_DRIVE_SETUP.md` を Phase 0 の実際の画面に合わせて確定（開発用・本番用の 2 プロジェクト構成、それぞれの同意画面・生成元・ID の置き場所）（2026-11-28: 新 UI のブランディング必須項目（ホームページ・プライバシーポリシー・利用規約 URL・承認済みドメイン）を追記して確定。ユーザーからの食い違い指摘はこの 1 点）
 - [x] `WELLBEING_EVALUATION.md` の「クラウドストレージ連携」を ✅ にし、Phase 5 を「完了」に（2026-11-22 実装時に反映済み）
 - [ ] Notion の SEN-9 を Done にする（PR マージ・deploy 成功後）
 
@@ -748,6 +748,7 @@ Notion の Effort level「Large」と整合する。
 
 ## 9. 変更履歴
 
+- 2026-11-25: 本番用の同意画面を「本番」に公開するには、Google Auth Platform の「ブランディング」でホームページ・プライバシーポリシー・利用規約の URL が必要と判明（ユーザー指摘）。静的ページ `/privacy/`（`app/privacy/page.tsx`）と `/terms/`（`app/terms/page.tsx`）を追加し、ハンバーガーメニューに「ℹ️ このアプリについて」としてリンクを置いた。`next.config.js` に `trailingSlash: true` を追加し、`privacy/index.html` の形で出力して Nginx の設定に依らず開けるようにした。`docs/GOOGLE_DRIVE_SETUP.md` にブランディングの入力表を追加。
 - 2026-11-24: 実機確認で不具合を検出・修正。Drive の UI でゴミ箱に入れたファイルへ「☁️ アップロード」すると、「見つかりません」ではなく競合確認が出ていた（OK するとゴミ箱内のファイルに上書きし、一覧に出ないまま）。原因は Drive v3 の `files.get` がゴミ箱のファイルも 200 で返すこと（404 は完全削除のみ）。`FILE_FIELDS` に `trashed` を追加し、`getFileMeta()` が `trashed: true` を `not_found` に倒すよう修正（2.4・2.7 を追記）。疑似 Drive も実 API に合わせてゴミ箱のファイルを 200 で返すよう変更し、Node 28 件・ヘッドレス 68 件がすべて成功。実機の再確認は未了。
 - 2026-11-22: レビュー完了を受けて `feature_SEN-9` を作成し Phase 1 を実装、`npx tsc --noEmit` 通過。Node 単体検証 27 件・ヘッドレス検証 65 件がすべて成功（Phase 2 の Node / ヘッドレス項目をチェック）。
   実装上の小さな差分: `CloudStorageProvider` の各メソッドは `token` を第 1 引数に取り（認可は `googleDriveAuth` + `authGuard` が担当）、`uploadFile` は `accountId` も受けてアカウント別フォルダを解決する。`formatMB` / `byteLength` は `cloudStorageConfig.ts` に置いた。
