@@ -230,7 +230,7 @@ slide-editor-nextjs/
 
 ## 🛠️ 技術スタック
 
-- **Next.js 15**: Reactフレームワーク
+- **Next.js 16**: Reactフレームワーク
 - **React 19**: UIライブラリ
 - **TypeScript**: 型安全性
 - **CodeMirror 6**: コードエディタ（シンタックスハイライト・コード補完）
