@@ -94,7 +94,7 @@ export function generateEquationHTML(config: EquationConfig): string {
       : ''
     
     return `<div class="slide-equation-block ${alignmentClass}" ${dataAttrs}>
-  <!-- KaTeXでレンダリングされた数式がここに表示されます -->
+  <!-- プレビューではここに数式が描画されます -->
 </div>${caption ? captionHTML : ''}`
   }
 }
