@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import styles from './ProjectManagerModal.module.css'
 import {
@@ -8,10 +8,20 @@ import {
   saveProject,
   loadProjectContent,
   deleteProject,
+  ProjectSaveError,
   type ProjectMeta
 } from '@/lib/projectStorage'
 import { saveVersion, getVersionCount } from '@/lib/versionStorage'
 import VersionHistoryModal from '@/components/VersionHistory/VersionHistoryModal'
+import CloudStorageTab from './CloudStorageTab'
+import { useCloudStorage } from '@/hooks/useCloudStorage'
+
+type ProjectManagerTab = 'local' | 'cloud'
+
+function formatDateTime(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
+}
 
 interface ProjectManagerModalProps {
   isOpen: boolean
@@ -35,14 +45,31 @@ export default function ProjectManagerModal({
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false)
   const [versionHistoryProjectId, setVersionHistoryProjectId] = useState<string | null>(null)
   const [versionHistoryProjectName, setVersionHistoryProjectName] = useState<string>('')
+  const [activeTab, setActiveTab] = useState<ProjectManagerTab>('local')
+
+  const refreshProjects = useCallback(() => {
+    setProjects(getProjects())
+  }, [])
+
+  // Google Drive 連携（docs/CLOUD_STORAGE_PLAN.md）。モーダルを閉じてもフックの状態（pendingLinks 等）は残る
+  const cloud = useCloudStorage({ onStatusUpdate, onProjectsChanged: refreshProjects })
 
   useEffect(() => {
     setMounted(true)
     return () => setMounted(false)
   }, [])
 
+  // クラウドタブを開いたときだけ GIS を読み込み、前回のアカウントがあれば非対話で再接続を試みる
+  useEffect(() => {
+    if (isOpen && activeTab === 'cloud') {
+      cloud.tryReconnect()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTab])
+
   useEffect(() => {
     if (isOpen) {
+      setActiveTab('local')
       refreshProjects()
       if (!projectName) {
         // デフォルトのプロジェクト名候補
@@ -52,11 +79,6 @@ export default function ProjectManagerModal({
       }
     }
   }, [isOpen])
-
-  const refreshProjects = () => {
-    const list = getProjects()
-    setProjects(list)
-  }
 
   const handleSaveNew = () => {
     const trimmed = projectName.trim()
@@ -69,7 +91,13 @@ export default function ProjectManagerModal({
         return
       }
     }
-    const project = saveProject(htmlContent, trimmed)
+    let project: ProjectMeta
+    try {
+      project = saveProject(htmlContent, trimmed)
+    } catch (e) {
+      alert(e instanceof ProjectSaveError ? e.message : 'プロジェクトの保存に失敗しました')
+      return
+    }
     setSelectedProjectId(project.id)
     refreshProjects()
     if (onStatusUpdate) {
@@ -88,7 +116,12 @@ export default function ProjectManagerModal({
         return
       }
     }
-    saveProject(htmlContent, project.name, project.id)
+    try {
+      saveProject(htmlContent, project.name, project.id)
+    } catch (e) {
+      alert(e instanceof ProjectSaveError ? e.message : 'プロジェクトの保存に失敗しました')
+      return
+    }
     setSelectedProjectId(project.id)
     refreshProjects()
     if (onStatusUpdate) {
@@ -151,7 +184,8 @@ export default function ProjectManagerModal({
   }
 
   const handleDelete = (project: ProjectMeta) => {
-    if (!confirm(`プロジェクト「${project.name}」を削除しますか？\n（元に戻せません）`)) {
+    const driveNote = project.cloud || cloud.pendingLinks.has(project.id) ? '\n（Google Drive 上のファイルは残ります）' : ''
+    if (!confirm(`プロジェクト「${project.name}」を削除しますか？\n（元に戻せません）${driveNote}`)) {
       return
     }
     deleteProject(project.id)
@@ -160,6 +194,49 @@ export default function ProjectManagerModal({
       onStatusUpdate(`プロジェクト「${project.name}」を削除しました`)
       setTimeout(() => onStatusUpdate(''), 2000)
     }
+  }
+
+  const handleUploadToCloud = async (project: ProjectMeta) => {
+    if (cloud.status !== 'connected') {
+      setActiveTab('cloud')
+      if (onStatusUpdate) {
+        onStatusUpdate('Google Drive に接続してからアップロードしてください')
+        setTimeout(() => onStatusUpdate(''), 3000)
+      }
+      return
+    }
+    await cloud.uploadProject(project)
+    refreshProjects()
+  }
+
+  const handleCloudOpened = (project: ProjectMeta, content: string) => {
+    setHtmlContent(content)
+    setSelectedProjectId(project.id)
+    refreshProjects()
+    onClose()
+  }
+
+  /** ローカル行のリンク表示（docs/CLOUD_STORAGE_PLAN.md 2.6 / 2.11 の 3 パターン + リンク未保存） */
+  const renderCloudBadge = (project: ProjectMeta) => {
+    const pending = cloud.pendingLinks.get(project.id)
+    if (pending) {
+      const canRetry = cloud.canRetryLink(project.id)
+      return (
+        <span className={styles.warnBadge}>
+          {' '}⚠️ Drive リンク未保存
+          {!canRetry && `（${pending.accountEmail} で接続し直してください）`}
+        </span>
+      )
+    }
+    if (!project.cloud) return null
+    const link = project.cloud
+    if (cloud.user && cloud.user.id === link.accountId) {
+      return <span className={styles.linkBadge}> ☁️ Drive 同期: {formatDateTime(link.syncedAt)}</span>
+    }
+    if (cloud.user) {
+      return <span className={styles.linkBadge}> ☁️ 別アカウント（{link.accountEmail}）の Drive にリンク</span>
+    }
+    return <span className={styles.linkBadge}> ☁️ Drive 同期: {formatDateTime(link.syncedAt)}（{link.accountEmail}）</span>
   }
 
   if (!isOpen || !mounted) return null
@@ -175,6 +252,35 @@ export default function ProjectManagerModal({
           </button>
         </div>
 
+        <div className={styles.tabs}>
+          <button
+            className={`${styles.tab} ${activeTab === 'local' ? styles.tabActive : ''}`}
+            onClick={() => setActiveTab('local')}
+          >
+            このブラウザ
+          </button>
+          <button
+            className={`${styles.tab} ${activeTab === 'cloud' ? styles.tabActive : ''}`}
+            onClick={() => setActiveTab('cloud')}
+          >
+            ☁️ Google Drive
+          </button>
+        </div>
+
+        {/* クラウドのエラーはどちらのタブからでも見えるようにタブ直下に出す（ローカル行の「☁️ アップロード」失敗時にタブは切り替わらないため） */}
+        {cloud.error && <div className={styles.cloudErrorBar}>{cloud.error}</div>}
+
+        {activeTab === 'cloud' ? (
+          <div className={styles.content}>
+            <CloudStorageTab
+              cloud={cloud}
+              projects={projects}
+              htmlContent={htmlContent}
+              defaultName={projectName}
+              onOpened={handleCloudOpened}
+            />
+          </div>
+        ) : (
         <div className={styles.content}>
           <div className={styles.saveSection}>
             <div className={styles.label}>現在の内容をプロジェクトとして保存</div>
@@ -217,6 +323,7 @@ export default function ProjectManagerModal({
                       <div className={styles.projectName}>{project.name}</div>
                       <div className={styles.projectMeta}>
                         最終更新: {new Date(project.updatedAt).toLocaleString()}
+                        {renderCloudBadge(project)}
                       </div>
                     </div>
                     <div className={styles.projectActions}>
@@ -247,6 +354,26 @@ export default function ProjectManagerModal({
                         📜 履歴{getVersionCount(project.id) > 0 && ` (${getVersionCount(project.id)})`}
                       </button>
                       <button
+                        className={`${styles.btn} ${styles.smallBtn}`}
+                        onClick={() => handleUploadToCloud(project)}
+                        disabled={cloud.isBusy || cloud.status === 'unconfigured'}
+                        title={cloud.status === 'unconfigured' ? 'Google クライアント ID が未設定です' : 'このプロジェクトの保存内容を Google Drive にアップロード'}
+                      >
+                        ☁️ アップロード
+                      </button>
+                      {cloud.pendingLinks.has(project.id) && (
+                        <button
+                          className={`${styles.btn} ${styles.smallBtn}`}
+                          onClick={() => { cloud.retryLink(project.id); refreshProjects() }}
+                          disabled={!cloud.canRetryLink(project.id)}
+                          title={cloud.canRetryLink(project.id)
+                            ? 'Drive へのアップロードは済んでいます。リンク情報の保存をやり直します'
+                            : `${cloud.pendingLinks.get(project.id)?.accountEmail} で接続し直してください`}
+                        >
+                          🔁 リンクを再試行
+                        </button>
+                      )}
+                      <button
                         className={`${styles.btn} ${styles.smallBtn} ${styles.dangerBtn}`}
                         onClick={() => handleDelete(project)}
                       >
@@ -259,6 +386,7 @@ export default function ProjectManagerModal({
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   )

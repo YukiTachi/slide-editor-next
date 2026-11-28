@@ -14,6 +14,7 @@ HTMLベースのスライドエディタです。A4横向き・16:9（1920×1080
 
 ### 🚀 完全にクライアントサイドで動作
 このスライドエディタは**アプリケーションサーバーやデータベースサーバーが不要**で、すべての処理がブラウザ上で完結します。データはローカルストレージに保存されるため、**外部サーバーにデータを送信することは一切ありません**。機密情報を含むスライドも安心して作成できます。
+（任意の「☁️ Google Drive 連携」を使う場合だけ、ユーザー自身の Google アカウントで Google に接続します。詳細は下記）
 
 ### 📦 静的ファイルとしてどこでも使える
 `npm run export` で静的ファイルを生成すれば、**既存のWebサーバー（Nginx、Apacheなど）に配置するだけで即座に利用可能**です。アプリケーションサーバーは不要で、CDNや社内サーバー、さらにはローカルでWebサーバーを起動するだけでも動作します。シンプルな静的ファイルホスティングサービスでも利用できます。
@@ -72,6 +73,7 @@ HTMLベースのスライドエディタです。A4横向き・16:9（1920×1080
   - 「📄 PDF出力（現在のスライドのみ）」で、エディタのカーソルがあるスライド 1 枚だけを出力できます（ファイル名は `スライド_YYYY-MM-DD_p3` のようにスライド番号付き。詳細は `docs/PDF_EXPORT_RANGE_PLAN.md`）
 - **📥 クリップボードから読み込み**: クリップボードのHTMLをエディタに読み込み
 - **📁 プロジェクト管理**: 複数のプロジェクトを保存・読み込み・削除（LocalStorageに保存）
+- **☁️ Google Drive 連携**: 保存済みプロジェクトを自分の Google Drive の「スライドエディタ」フォルダにアップロード／Drive から読み込み（任意機能。設定とできることは「☁️ Google Drive 連携」の節と `docs/CLOUD_STORAGE_PLAN.md`）
 - **📜 ファイル履歴・バージョン管理**: プロジェクトごとに最大10バージョンまで保存・管理
 - **↶↷ アンドゥ・リドゥ**: 編集履歴の元に戻す/やり直し（Ctrl+Z / Ctrl+Y）
 
@@ -114,6 +116,22 @@ npm run dev
 > `npm run dev` / `npm run build` の直前に `scripts/copy-vendor-assets.mjs` が自動実行され、
 > プレビュー・PDF出力で使う Chart.js / KaTeX / Prism.js を `node_modules` から `public/vendor/` にコピーします
 > （生成物のため git 管理外）。これにより外部CDNに接続できない環境でもグラフ・数式・コードブロックが描画されます。
+
+## ☁️ Google Drive 連携（任意）
+
+保存済みプロジェクトを自分の Google Drive に保存し、別の PC・別のブラウザで続きから編集できます。ハンバーガーメニュー → 📁 プロジェクト管理 → 「☁️ Google Drive」タブから接続します。
+
+- **できること**: ローカルプロジェクトの「☁️ アップロード」、Drive 上のファイルの「📂 開く」「🗑️ Drive から削除」、現在のエディタ内容を名前を付けて Drive に保存
+- **アクセス範囲**: Google の `drive.file` スコープのみ。**このアプリが作成したファイルだけ**が見え、他のファイルには触れません。トークンはブラウザのメモリにだけ保持し、localStorage には保存しません
+- **外部接続**: Google への接続（認証ライブラリの読み込みと Drive API）は「☁️ Google Drive」タブを開いたときだけ発生します。それ以外の機能はこれまでどおり外部に接続しません
+- **ポリシー**: 扱うデータと利用条件は [プライバシーポリシー](https://s-editor.donut-service.com/privacy/)（`/privacy/`）と [利用規約](https://s-editor.donut-service.com/terms/)（`/terms/`）に記載しています（ハンバーガーメニュー「ℹ️ このアプリについて」からも開けます）。Google の OAuth 同意画面を本番公開する際に必要な URL です
+- **同期されるもの**: スライドの本文と画像（`images/` 参照は data URI にして保存）。スライドサイズ・デザインテンプレート・ショートカット等の設定は端末ごとです
+- **Drive 上のファイル**: このエディタで開くためのソース HTML です。Drive のプレビューやブラウザで直接開いてもスタイルは適用されません
+- **同時編集**: 自動同期はせず、アップロード前に Drive 側の更新日時を確認して競合なら確認ダイアログを出します。確認から送信までのごく短い間に別端末が書き込んだ場合は上書きになりますが、Drive の「版を管理」（30 日 / 100 版）から前の版に戻せます
+- **サイズ上限**: Drive の仕様で multipart アップロードは 5MB 以下のファイルが対象です。本アプリは送信データ全体（メタデータ込み）が 5MB 以下であることを送信前に確認します。画像が多いデッキは画像を小さくしてください
+
+**セットアップ**（運用者の作業）: Google Cloud で OAuth クライアント ID（ウェブアプリケーション）を作り、`NEXT_PUBLIC_GOOGLE_CLIENT_ID` としてビルドに埋め込みます（開発用は `.env.local`、本番用は GitHub Secrets）。開発用と本番用でプロジェクトを分ける手順は [docs/GOOGLE_DRIVE_SETUP.md](./docs/GOOGLE_DRIVE_SETUP.md) を参照してください。クライアント ID は配信サイトごとに 1 つで、利用者ごとに用意する必要はありません。利用者は各自の Google アカウントで接続し、自分の Drive にだけ許可を出します。未設定のビルドではタブに「未設定」と表示されるだけで、他の機能には影響しません。
+配信サーバーで `Cross-Origin-Opener-Policy: same-origin` を設定すると Google の認証ポップアップが動かなくなります（`same-origin-allow-popups` なら可）。
 
 ## 📦 ビルド
 
@@ -189,6 +207,7 @@ slide-editor-nextjs/
 │   └── StatusBar/         # ステータスバー
 ├── hooks/                  # カスタムフック
 │   ├── useAutoSave.ts     # 自動保存
+│   ├── useCloudStorage.ts # Google Drive 連携の状態と操作
 │   ├── useHistory.ts      # 履歴管理（アンドゥ・リドゥ）
 │   ├── useSlideSize.ts    # スライドサイズ管理
 │   ├── usePresentationMode.ts # プレゼンテーションモード
@@ -200,7 +219,8 @@ slide-editor-nextjs/
 │   ├── htmlValidator.ts   # HTML検証
 │   ├── slideReorder.ts    # スライド操作
 │   ├── projectStorage.ts  # プロジェクト管理
-│   └── versionStorage.ts  # バージョン管理
+│   ├── versionStorage.ts  # バージョン管理
+│   └── cloudStorage/      # Google Drive 連携（認証・Drive API・同期手順）
 ├── types/                  # TypeScript型定義
 ├── styles/                 # グローバルスタイル
 └── public/                 # 静的ファイル

@@ -692,6 +692,28 @@ export default function HamburgerMenu({ htmlContent, setHtmlContent, onStatusUpd
               </button>
             )}
           </div>
+
+          <div className={styles.menuSection}>
+            <h3>ℹ️ このアプリについて</h3>
+            <a
+              className={styles.menuBtn}
+              href="/privacy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              🔒 プライバシーポリシー
+            </a>
+            <a
+              className={styles.menuBtn}
+              href="/terms/"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              📜 利用規約
+            </a>
+          </div>
         </div>
       )}
 

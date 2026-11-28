@@ -68,13 +68,11 @@ export function getImageFromStorage(fileName: string): string | null {
   return images[fileName] ? images[fileName].data : null
 }
 
-// ストレージ内の画像をdata URIに変換
-export function convertStorageImagesToDataURI(htmlContent: string): string {
-  if (typeof window === 'undefined') return htmlContent
-  
-  const images: StoredImages = JSON.parse(
-    localStorage.getItem(IMAGES_STORAGE_KEY) || '{}'
-  )
+/**
+ * 画像マップを使って images/<fileName> 参照を data URI に置換する（純粋関数）。
+ * 未登録のファイル名はそのまま残す。プレビュー処理とクラウド保存（docs/CLOUD_STORAGE_PLAN.md 2.3）が共用する
+ */
+export function applyStoredImagesToHtml(htmlContent: string, images: StoredImages): string {
   let processedContent = htmlContent
 
   // images/filename.ext パターンを検索してdata URIに置換
@@ -93,6 +91,16 @@ export function convertStorageImagesToDataURI(htmlContent: string): string {
   }
 
   return processedContent
+}
+
+// ストレージ内の画像をdata URIに変換（localStorage から読む薄いラッパー）
+export function convertStorageImagesToDataURI(htmlContent: string): string {
+  if (typeof window === 'undefined') return htmlContent
+  
+  const images: StoredImages = JSON.parse(
+    localStorage.getItem(IMAGES_STORAGE_KEY) || '{}'
+  )
+  return applyStoredImagesToHtml(htmlContent, images)
 }
 
 // すべての保存された画像を取得

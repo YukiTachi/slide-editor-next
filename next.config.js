@@ -2,6 +2,9 @@
 const nextConfig = {
   // 静的エクスポートを有効化（Nginx環境で使用する場合）
   output: 'export',
+
+  // /privacy, /terms を privacy/index.html の形で出力し、Nginx の設定に依らず / 付き URL で開けるようにする
+  trailingSlash: true,
   
   // 画像最適化設定
   images: {
