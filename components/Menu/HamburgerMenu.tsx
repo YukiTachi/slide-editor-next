@@ -8,6 +8,8 @@ import ImageManager from '@/components/ImageInserter/ImageManager'
 import { convertBase64ToExternal, convertStorageImagesToDataURI } from '@/lib/imageStorage'
 import { initializeImageStorage } from '@/lib/imageStorage'
 import { exportToPowerPoint } from '@/lib/powerpointExporter'
+import { exportViewableHTML, ViewableExportError } from '@/lib/viewableHtmlExporter'
+import { isViewableExport } from '@/lib/viewableHtmlTransforms'
 import PowerPointExporterModal from '@/components/PowerPointExporter/PowerPointExporterModal'
 import {
   getPowerPointExportConfig,
@@ -292,6 +294,14 @@ export default function HamburgerMenu({ htmlContent, setHtmlContent, onStatusUpd
         return
       }
 
+      // 表示用に書き出した HTML はエディタで再編集できない（docs/VIEWABLE_HTML_EXPORT_PLAN.md 2.7）
+      if (isViewableExport(clipboardText)) {
+        const proceed = confirm('表示用に書き出した HTML です。読み込むとデザインやグラフを編集できません。続けますか？')
+        if (!proceed) {
+          return
+        }
+      }
+
       // HTMLをエディタに設定
       setHtmlContent(clipboardText)
       
@@ -316,6 +326,42 @@ export default function HamburgerMenu({ htmlContent, setHtmlContent, onStatusUpd
     } catch (err) {
       console.error('クリップボードからの読み込みに失敗:', err)
       alert('クリップボードからの読み込みに失敗しました。ブラウザがクリップボードへのアクセスを許可しているか確認してください。')
+    }
+  }
+
+  // 表示用の自己完結 HTML の書き出し（詳細は docs/VIEWABLE_HTML_EXPORT_PLAN.md）
+  const handleExportViewableHTML = async () => {
+    if (!htmlContent.trim()) {
+      alert('書き出すスライドがありません')
+      return
+    }
+
+    try {
+      const result = await exportViewableHTML(htmlContent, sizeConfig, template, {
+        onStatus: (message) => onStatusUpdate?.(message),
+      })
+      // 多重起動（書き出し中の再クリック）は何もしない
+      if (!result) return
+
+      if (onStatusUpdate) {
+        onStatusUpdate(`表示用HTMLをダウンロードしました（${result.slideCount}枚、約 ${result.sizeLabel}）`)
+        setTimeout(() => onStatusUpdate(''), 5000)
+      }
+      // 書き出しは完了しているが、表示されないものがある場合は内容を伝える
+      if (result.warnings.length > 0) {
+        alert(`表示用HTMLを書き出しましたが、次の点に注意してください:\n\n${result.warnings.join('\n\n')}`)
+      }
+    } catch (error) {
+      console.error('表示用HTMLの書き出しに失敗:', error)
+      if (onStatusUpdate) {
+        onStatusUpdate('')
+      }
+      if (error instanceof ViewableExportError) {
+        alert(error.message)
+      } else {
+        const detail = error instanceof Error ? `\n\n${error.message}` : ''
+        alert(`表示用HTMLの書き出しに失敗しました。${detail}`)
+      }
     }
   }
 
@@ -622,6 +668,7 @@ export default function HamburgerMenu({ htmlContent, setHtmlContent, onStatusUpd
             <h3>💾 データ</h3>
             <button className={styles.menuBtn} onClick={(e) => { e.stopPropagation(); handleRestore(); }}>🔄 復元</button>
             <button className={styles.menuBtn} onClick={(e) => { e.stopPropagation(); handleCopyToClipboard(); }}>📋 HTMLコピー</button>
+            <button className={styles.menuBtn} onClick={(e) => { e.stopPropagation(); handleExportViewableHTML(); }}>🌐 表示用HTMLを書き出し</button>
             <button className={styles.menuBtn} onClick={(e) => { e.stopPropagation(); onExportPDF('all'); }}>📄 PDF出力 (Ctrl+P)</button>
             <button className={styles.menuBtn} onClick={(e) => { e.stopPropagation(); onExportPDF('current'); }}>📄 PDF出力（現在のスライドのみ）</button>
             <button className={styles.menuBtn} onClick={(e) => { e.stopPropagation(); handleExportPowerPoint(); }}>📊 PowerPoint出力</button>
