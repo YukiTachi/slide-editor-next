@@ -7,6 +7,18 @@ import { getVendorAssetURLs, VENDOR_ONERROR_ATTR } from './vendorAssets'
 // HTML処理のオプション
 export interface ProcessHTMLOptions {
   disableAnimation?: boolean // グラフのアニメーションを無効化（PDF出力用: 中間状態の印刷を防ぐ）
+  // グラフの描画解像度（Chart.js の devicePixelRatio）。未指定なら画面の DPR に従う。
+  // 表示用 HTML の書き出しで、画像化するグラフを 2 倍解像度にするために使う（docs/VIEWABLE_HTML_EXPORT_PLAN.md 2.2）
+  chartPixelRatio?: number
+  // 注入する <script> に付ける CSP の nonce。未指定なら何も付けない（プレビュー・PDF 出力の出力は不変）。
+  // 表示用 HTML の書き出しで、アプリが注入したスクリプトだけを実行させるために使う（同 2.11）
+  scriptNonce?: string
+}
+
+/** 注入スニペット中の <script> に nonce 属性を付ける。スニペットはアプリが組み立てた文字列だけを渡すこと */
+function withScriptNonce(snippet: string, nonce?: string): string {
+  if (!nonce) return snippet
+  return snippet.replace(/<script(?=[\s>])/g, `<script nonce="${nonce}"`)
 }
 
 /**
@@ -49,13 +61,13 @@ export async function processHTMLForPreviewAsync(
   processedContent = convertStorageImagesToDataURI(processedContent)
 
   // グラフを初期化するスクリプトを追加
-  processedContent = addChartInitializationScript(processedContent, options?.disableAnimation)
+  processedContent = addChartInitializationScript(processedContent, options)
 
   // コードブロックのシンタックスハイライトを追加
-  processedContent = addCodeBlockHighlighting(processedContent)
+  processedContent = addCodeBlockHighlighting(processedContent, options)
 
   // 数式のレンダリングを追加
-  processedContent = addEquationRendering(processedContent)
+  processedContent = addEquationRendering(processedContent, options)
 
   return processedContent
 }
@@ -100,13 +112,13 @@ export function processHTMLForPreview(
   processedContent = convertStorageImagesToDataURI(processedContent)
 
   // グラフを初期化するスクリプトを追加
-  processedContent = addChartInitializationScript(processedContent, options?.disableAnimation)
+  processedContent = addChartInitializationScript(processedContent, options)
 
   // コードブロックのシンタックスハイライトを追加
-  processedContent = addCodeBlockHighlighting(processedContent)
+  processedContent = addCodeBlockHighlighting(processedContent, options)
 
   // 数式のレンダリングを追加
-  processedContent = addEquationRendering(processedContent)
+  processedContent = addEquationRendering(processedContent, options)
 
   return processedContent
 }
@@ -131,7 +143,11 @@ function insertBeforeClosingBody(htmlContent: string, snippet: string): string {
  * グラフを初期化するスクリプトを追加
  * disableAnimation: PDF出力時にアニメーション中間状態が印刷されるのを防ぐ
  */
-function addChartInitializationScript(htmlContent: string, disableAnimation = false): string {
+function addChartInitializationScript(htmlContent: string, options?: ProcessHTMLOptions): string {
+  const disableAnimation = options?.disableAnimation ?? false
+  const pixelRatio = options?.chartPixelRatio
+  const pixelRatioOption =
+    typeof pixelRatio === 'number' && Number.isFinite(pixelRatio) && pixelRatio > 0 ? `devicePixelRatio: ${pixelRatio},` : ''
   // グラフコンテナが存在するかチェック
   if (!htmlContent.includes('slide-chart-container')) {
     return htmlContent
@@ -160,6 +176,7 @@ function addChartInitializationScript(htmlContent: string, disableAnimation = fa
               data: config.data,
               options: {
                 ${disableAnimation ? 'animation: false,' : ''}
+                ${pixelRatioOption}
                 responsive: config.options?.responsive ?? true,
                 maintainAspectRatio: config.options?.maintainAspectRatio ?? false,
                 plugins: {
@@ -186,13 +203,13 @@ function addChartInitializationScript(htmlContent: string, disableAnimation = fa
     </script>`
 
   // </body>（最後の出現）の前にスクリプトを追加
-  return insertBeforeClosingBody(htmlContent, chartScript)
+  return insertBeforeClosingBody(htmlContent, withScriptNonce(chartScript, options?.scriptNonce))
 }
 
 /**
  * 数式のレンダリング（KaTeX）を追加
  */
-function addEquationRendering(htmlContent: string): string {
+function addEquationRendering(htmlContent: string, options?: ProcessHTMLOptions): string {
   // 数式が存在するかチェック
   if (!htmlContent.includes('slide-equation-')) {
     return htmlContent
@@ -250,13 +267,13 @@ function addEquationRendering(htmlContent: string): string {
     </script>`
 
   // </body>（最後の出現）の前にスクリプトを追加
-  return insertBeforeClosingBody(htmlContent, katexScript)
+  return insertBeforeClosingBody(htmlContent, withScriptNonce(katexScript, options?.scriptNonce))
 }
 
 /**
  * コードブロックのシンタックスハイライト（Prism.js）を追加
  */
-function addCodeBlockHighlighting(htmlContent: string): string {
+function addCodeBlockHighlighting(htmlContent: string, options?: ProcessHTMLOptions): string {
   // コードブロックが存在するかチェック
   if (!htmlContent.includes('slide-code-block-container')) {
     return htmlContent
@@ -307,6 +324,6 @@ function addCodeBlockHighlighting(htmlContent: string): string {
     </script>`
 
   // </body>（最後の出現）の前にスクリプトを追加
-  return insertBeforeClosingBody(htmlContent, prismScript)
+  return insertBeforeClosingBody(htmlContent, withScriptNonce(prismScript, options?.scriptNonce))
 }
 
